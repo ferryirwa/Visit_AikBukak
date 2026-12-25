@@ -12,8 +12,3 @@ Website wisata untuk wisatawan lokal dan mancanegara.
 - Kontak
 - Booking
 - Panel Admin
-
-## Cara Menjalankan
-1. Import `database.sql` ke MySQL
-2. Edit `config/db.php` sesuai kredensial
-3. Jalankan di XAMPP/Laragon
