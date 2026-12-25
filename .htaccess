@@ -1,0 +1,5 @@
+RewriteEngine On
+RewriteRule ^config/ - [F,L]
+RewriteRule ^includes/ - [F,L]
+
+ErrorDocument 404 /visit-aikbukak/404.php
