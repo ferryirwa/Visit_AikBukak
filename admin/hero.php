@@ -1,16 +1,13 @@
 <?php
 require __DIR__ . '/../includes/auth.php';
-require __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/../config/db.php';
 require __DIR__ . '/../includes/security.php';
 
 $msg = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     $bg = $_POST['bg_lama'] ?? '';
-    if (!empty($_FILES['bg_image']['name'])) {
-        $bg = time() . '_' . basename($_FILES['bg_image']['name']);
-        move_uploaded_file($_FILES['bg_image']['tmp_name'], __DIR__ . '/../uploads/' . $bg);
-    }
+    $bg = save_uploaded_image('bg_image', $bg);
     $pdo->prepare("UPDATE hero_settings SET kicker=?, title=?, subtitle=?, btn_text=?, btn_link=?, bg_image=? WHERE id=1")
         ->execute([
             clean($_POST['kicker']),
@@ -29,31 +26,16 @@ $h = $pdo->query("SELECT * FROM hero_settings WHERE id=1")->fetch();
 <html lang="id">
 <head>
 <meta charset="UTF-8">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/svg+xml" href="../assets/img/visit-aikbukak-logo.svg">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hero Settings — Admin</title>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../assets/css/admin.css">
 </head>
 <body>
 <div class="admin-wrap">
-  <aside class="admin-side">
-    <div class="brand">Visit <span>Aikbukak</span></div>
-    <nav>
-      <a href="index.php">Dashboard</a>
-      <a href="hero.php" class="active">Hero & Banner</a>
-      <a href="slides.php">Kartu Melayang</a>
-      <a href="packages.php">Packages</a>
-      <a href="guides.php">Guides</a>
-      <a href="gallery.php">Gallery</a>
-      <a href="articles.php">Articles</a>
-      <a href="experiences.php">Experiences</a>
-      <a href="ratings.php">Ratings</a>
-      <a href="tripod.php">Tripod & Google</a>
-      <a href="contact.php">Messages</a>
-      <a href="chats.php">Chat CS</a>
-      <a href="bookings.php">Bookings</a>
-    </nav>
-    <a href="logout.php" class="logout">→ Logout</a>
-  </aside>
+  <?php require __DIR__ . '/../includes/admin_sidebar.php'; ?>
 
   <main class="admin-main">
     <div class="admin-head">

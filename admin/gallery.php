@@ -1,52 +1,38 @@
 <?php
 require __DIR__ . '/../includes/auth.php';
-require __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/../config/db.php';
+require __DIR__ . '/../includes/security.php';
 
 if (isset($_POST['tambah'])) {
+    csrf_check();
     $gambar = '';
-    if (!empty($_FILES['gambar']['name'])) {
-        $gambar = time() . '_' . basename($_FILES['gambar']['name']);
-        move_uploaded_file($_FILES['gambar']['tmp_name'], __DIR__ . '/../uploads/' . $gambar);
-    }
+    $gambar = save_uploaded_image('gambar', $gambar);
     $pdo->prepare("INSERT INTO gallery (judul,gambar,deskripsi) VALUES (?,?,?)")
         ->execute([$_POST['judul'],$gambar,$_POST['deskripsi']]);
     header('Location: gallery.php'); exit;
 }
-if (isset($_GET['hapus'])) {
-    $pdo->prepare("DELETE FROM gallery WHERE id=?")->execute([$_GET['hapus']]);
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['hapus'])) {
+    csrf_check();
+    $pdo->prepare("DELETE FROM gallery WHERE id=?")->execute([$_POST['hapus']]);
     header('Location: gallery.php'); exit;
 }
-$rows = $pdo->query("SELECT * FROM gallery ORDER BY id DESC")->fetchAll();
+require_once __DIR__ . '/../includes/admin_pagination.php';
+[$rows, $pagination] = admin_paginate($pdo, "SELECT * FROM gallery ORDER BY id DESC");
 ?>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="id">
 <head>
 <meta charset="UTF-8">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/svg+xml" href="../assets/img/visit-aikbukak-logo.svg">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gallery — Admin</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../assets/css/admin.css">
 </head>
 <body>
 <div class="admin-wrap">
-  <aside class="admin-side">
-    <div class="brand">Visit <span>Aikbukak</span></div>
-    <nav>
-      <a href="index.php">Dashboard</a>
-      <a href="hero.php">Hero <a href="index.php">Dashboard</a> Banner</a>
-      <a href="packages.php">Packages</a>
-      <a href="slides.php">Homepage Slides</a>
-      <a href="guides.php">Guides</a>
-      <a href="gallery.php" class="active">Gallery</a>
-      <a href="articles.php">Articles</a>
-      <a href="experiences.php">Experiences</a>
-      <a href="ratings.php">Ratings</a>
-      <a href="tripod.php">Tripod & Google</a>
-      <a href="contact.php">Messages</a>
-      <a href="chats.php">Chat CS</a>
-      <a href="bookings.php">Bookings</a>
-    </nav>
-    <a href="logout.php" class="logout">→ Logout</a>
-  </aside>
+  <?php require __DIR__ . '/../includes/admin_sidebar.php'; ?>
   <main class="admin-main">
     <div class="admin-head">
       <div><h2>Gallery</h2><div class="sub">Upload and manage photos.</div></div>
@@ -55,6 +41,7 @@ $rows = $pdo->query("SELECT * FROM gallery ORDER BY id DESC")->fetchAll();
     <div class="panel">
       <h4>Add Photo</h4>
       <form method="post" enctype="multipart/form-data">
+        <?= csrf_field() ?>
         <div class="row g-2">
           <div class="col-md-4"><label>Title</label><input name="judul" class="form-control"></div>
           <div class="col-md-4"><label>Image File</label><input type="file" name="gambar" class="form-control" required></div>
@@ -73,13 +60,14 @@ $rows = $pdo->query("SELECT * FROM gallery ORDER BY id DESC")->fetchAll();
             <img src="../uploads/<?= htmlspecialchars($r['gambar']) ?>" style="width:100%;height:150px;object-fit:cover;">
             <div style="padding:0.7rem;">
               <div style="font-size:0.85rem;font-weight:600;margin-bottom:0.5rem;"><?= htmlspecialchars($r['judul']) ?></div>
-              <a href="?hapus=<?= $r['id'] ?>" class="btn-danger-sm" onclick="return confirm('Delete this photo?')">Delete</a>
+              <?= admin_action_button('hapus', (int)$r['id'], 'Hapus') ?>
             </div>
           </div>
         </div>
         <?php endforeach; ?>
       </div>
     </div>
+  <?php admin_page_links($pagination); ?>
   </main>
 </div>
 </body>

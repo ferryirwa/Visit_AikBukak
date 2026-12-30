@@ -1,169 +1,134 @@
 <?php
 require __DIR__ . '/../includes/auth.php';
-require __DIR__ . '/../config/db.php';
 require __DIR__ . '/../includes/security.php';
-
+require __DIR__ . '/../includes/editor_details.php';
+require __DIR__ . '/../includes/admin_pagination.php';
+$errors = [];
 $edit = null;
-$msg  = '';
-
-if (isset($_POST['update'])) {
-    csrf_check();
-    $id = (int)$_POST['id'];
-    $gambar = $_POST['gambar_lama'] ?? '';
-    if (!empty($_FILES['gambar']['name'])) {
-        $gambar = time() . '_' . basename($_FILES['gambar']['name']);
-        move_uploaded_file($_FILES['gambar']['tmp_name'], __DIR__ . '/../uploads/' . $gambar);
-    }
-    $pdo->prepare("UPDATE packages SET nama=?, deskripsi=?, harga=?, durasi=?, gambar=?, kategori=?, status=? WHERE id=?")
-        ->execute([clean($_POST['nama']), clean($_POST['deskripsi']), (float)$_POST['harga'], clean($_POST['durasi']), $gambar, $_POST['kategori'], $_POST['status'], $id]);
-    $msg = 'Paket berhasil diperbarui.';
-}
-
-if (isset($_POST['tambah'])) {
-    csrf_check();
-    $gambar = '';
-    if (!empty($_FILES['gambar']['name'])) {
-        $gambar = time() . '_' . basename($_FILES['gambar']['name']);
-        move_uploaded_file($_FILES['gambar']['tmp_name'], __DIR__ . '/../uploads/' . $gambar);
-    }
-    $pdo->prepare("INSERT INTO packages (nama,deskripsi,harga,durasi,gambar,kategori,status) VALUES (?,?,?,?,?,?,?)")
-        ->execute([clean($_POST['nama']), clean($_POST['deskripsi']), (float)$_POST['harga'], clean($_POST['durasi']), $gambar, $_POST['kategori'], $_POST['status']]);
-    $msg = 'Paket baru ditambahkan.';
-}
-
-if (isset($_GET['hapus'])) {
-    $pdo->prepare("DELETE FROM packages WHERE id=?")->execute([(int)$_GET['hapus']]);
-    header('Location: packages.php'); exit;
-}
-
 if (isset($_GET['edit'])) {
     $stmt = $pdo->prepare("SELECT * FROM packages WHERE id=?");
     $stmt->execute([(int)$_GET['edit']]);
-    $edit = $stmt->fetch();
+    $edit = $stmt->fetch() ?: null;
 }
-
-$rows = $pdo->query("SELECT * FROM packages ORDER BY id DESC")->fetchAll();
+$form = $edit ?? ['nama'=>'','harga'=>'','durasi'=>'','kategori'=>'lokal','status'=>'aktif','deskripsi'=>'','gambar'=>''];
+$details = $edit ? editor_details($pdo, 'packages', (int)$edit['id']) : [];
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    csrf_check();
+    if (isset($_POST['hapus'])) {
+        $id = (int)$_POST['hapus'];
+        $pdo->beginTransaction();
+        try {
+            $pdo->prepare("DELETE FROM packages WHERE id=?")->execute([$id]);
+            $pdo->prepare("DELETE FROM editor_details WHERE entity='packages' AND record_id=?")->execute([$id]);
+            $pdo->commit();
+        } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
+        header('Location: packages.php'); exit;
+    }
+    if (isset($_POST['save'])) {
+        $id = (int)($_POST['id'] ?? 0);
+        if ($id) {
+            $stmt = $pdo->prepare("SELECT * FROM packages WHERE id=?");
+            $stmt->execute([$id]); $edit = $stmt->fetch() ?: null;
+            if (!$edit) $errors[] = 'Paket tidak ditemukan.';
+        }
+        foreach (['nama','harga','durasi','kategori','status','deskripsi'] as $field)
+            $form[$field] = is_string($_POST[$field] ?? null) ? trim($_POST[$field]) : '';
+        $details = read_editor_details('packages');
+        if ($form['nama'] === '' || strlen($form['nama']) > 150) $errors[] = 'Nama paket wajib diisi, maksimal 150 karakter.';
+        if (!preg_match('/^\d{1,10}(\.\d{1,2})?$/', $form['harga']) || (float)$form['harga'] <= 0) $errors[] = 'Harga harus lebih dari nol dan maksimal dua desimal.';
+        if (strlen($form['durasi']) > 50) $errors[] = 'Durasi maksimal 50 karakter.';
+        if (!in_array($form['kategori'], ['lokal','mancanegara'], true)) $errors[] = 'Kategori tidak valid.';
+        if (!in_array($form['status'], ['aktif','nonaktif'], true)) $errors[] = 'Status tidak valid.';
+        if ($form['deskripsi'] === '') $errors[] = 'Deskripsi wajib diisi.';
+        if (!$errors) {
+            $image = save_uploaded_image('gambar', (string)($edit['gambar'] ?? ''));
+            $pdo->beginTransaction();
+            try {
+                $values = [$form['nama'],$form['deskripsi'],$form['harga'],$form['durasi'],$image,$form['kategori'],$form['status']];
+                if ($id) {
+                    $values[] = $id;
+                    $pdo->prepare("UPDATE packages SET nama=?,deskripsi=?,harga=?,durasi=?,gambar=?,kategori=?,status=? WHERE id=?")->execute($values);
+                } else {
+                    $pdo->prepare("INSERT INTO packages (nama,deskripsi,harga,durasi,gambar,kategori,status) VALUES (?,?,?,?,?,?,?)")->execute($values);
+                    $id = (int)$pdo->lastInsertId();
+                }
+                save_editor_details($pdo, 'packages', $id, $details);
+                $pdo->commit();
+            } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
+            header('Location: packages.php?saved=1'); exit;
+        }
+    }
+}
+$q = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
+$status = in_array($_GET['status'] ?? '', ['aktif','nonaktif'], true) ? $_GET['status'] : '';
+$category = in_array($_GET['category'] ?? '', ['lokal','mancanegara'], true) ? $_GET['category'] : '';
+$where = []; $params = [];
+if ($q !== '') { $where[] = '(nama LIKE ? OR deskripsi LIKE ?)'; $params[] = '%' . $q . '%'; $params[] = '%' . $q . '%'; }
+if ($status !== '') { $where[] = 'status=?'; $params[] = $status; }
+if ($category !== '') { $where[] = 'kategori=?'; $params[] = $category; }
+$sql = 'SELECT * FROM packages' . ($where ? ' WHERE ' . implode(' AND ', $where) : '') . ' ORDER BY id DESC';
+[$rows, $pagination] = admin_paginate($pdo, $sql, $params);
+$entity = 'packages';
 ?>
 <!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<title>Packages — Admin</title>
-<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../assets/css/admin.css">
-</head>
-<body>
-<div class="admin-wrap">
-  <aside class="admin-side">
-    <div class="brand">Visit <span>Aikbukak</span></div>
-    <nav>
-      <a href="index.php">Dashboard</a>
-      <a href="hero.php">Hero <a href="index.php">Dashboard</a> Banner</a>
-      <a href="packages.php" class="active">Packages</a>
-      <a href="slides.php">Homepage Slides</a>
-      <a href="guides.php">Guides</a>
-      <a href="gallery.php">Gallery</a>
-      <a href="articles.php">Articles</a>
-      <a href="experiences.php">Experiences</a>
-      <a href="ratings.php">Ratings</a>
-      <a href="tripod.php">Tripod & Google</a>
-      <a href="contact.php">Messages</a>
-      <a href="chats.php">Chat CS</a>
-      <a href="bookings.php">Bookings</a>
-    </nav>
-    <a href="logout.php" class="logout">→ Logout</a>
-  </aside>
-
-  <main class="admin-main">
-    <div class="admin-head">
-      <div><h2>Packages</h2><div class="sub">Kelola paket wisata Aikbukak.</div></div>
-    </div>
-
-    <?php if ($msg): ?><div class="alert-ok"><?= e($msg) ?></div><?php endif; ?>
-
-    <div class="panel">
-      <h4><?= $edit ? '✏️ Edit Paket' : '➕ Tambah Paket Baru' ?></h4>
-      <form method="post" enctype="multipart/form-data">
-        <?= csrf_field() ?>
-        <?php if ($edit): ?>
-          <input type="hidden" name="id" value="<?= $edit['id'] ?>">
-          <input type="hidden" name="gambar_lama" value="<?= e($edit['gambar']) ?>">
-        <?php endif; ?>
-
-        <div class="form-grid">
-          <div class="full">
-            <label>Nama Paket</label>
-            <input name="nama" class="form-control" required value="<?= $edit ? e($edit['nama']) : '' ?>">
-          </div>
-          <div>
-            <label>Harga (Rp)</label>
-            <input name="harga" type="number" class="form-control" required value="<?= $edit ? (int)$edit['harga'] : '' ?>">
-          </div>
-          <div>
-            <label>Durasi</label>
-            <input name="durasi" class="form-control" placeholder="2D1N" value="<?= $edit ? e($edit['durasi']) : '' ?>">
-          </div>
-          <div>
-            <label>Kategori</label>
-            <select name="kategori" class="form-select">
-              <option value="lokal" <?= ($edit && $edit['kategori']==='lokal') ? 'selected':'' ?>>Lokal</option>
-              <option value="mancanegara" <?= ($edit && $edit['kategori']==='mancanegara') ? 'selected':'' ?>>Mancanegara</option>
-            </select>
-          </div>
-          <div>
-            <label>Status</label>
-            <select name="status" class="form-select">
-              <option value="aktif" <?= ($edit && $edit['status']==='aktif') ? 'selected':'' ?>>Aktif</option>
-              <option value="nonaktif" <?= ($edit && $edit['status']==='nonaktif') ? 'selected':'' ?>>Nonaktif</option>
-            </select>
-          </div>
-          <div class="full">
-            <label>Gambar <?= $edit ? '(kosongkan jika tidak ganti)' : '' ?></label>
-            <input type="file" name="gambar" class="form-control">
-            <?php if ($edit && $edit['gambar']): ?>
-              <img src="../uploads/<?= e($edit['gambar']) ?>" style="margin-top:0.5rem;height:80px;border-radius:10px;">
-            <?php endif; ?>
-          </div>
-          <div class="full">
-            <label>Deskripsi</label>
-            <textarea name="deskripsi" class="form-control" rows="3"><?= $edit ? e($edit['deskripsi']) : '' ?></textarea>
-          </div>
+<html lang="id"><head><meta charset="UTF-8">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/svg+xml" href="../assets/img/visit-aikbukak-logo.svg"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paket wisata — Admin</title><link rel="stylesheet" href="../assets/css/admin.css"></head>
+<body><div class="admin-wrap">
+<?php require __DIR__ . '/../includes/admin_sidebar.php'; ?>
+<main class="admin-main">
+  <div class="admin-head"><div><h2>Paket wisata</h2><div class="sub">Kelola harga, informasi, dan detail perjalanan.</div></div></div>
+  <?php if (isset($_GET['saved'])): ?><div class="alert-ok">Paket berhasil disimpan.</div><?php endif; ?>
+  <?php foreach ($errors as $error): ?><div class="alert-error"><?= e($error) ?></div><?php endforeach; ?>
+  <section class="panel">
+    <h4><?= $edit ? 'Edit paket' : 'Tambah paket' ?></h4>
+    <form method="post" enctype="multipart/form-data">
+      <?= csrf_field() ?>
+      <?php if ($edit): ?><input type="hidden" name="id" value="<?= (int)$edit['id'] ?>"><?php endif; ?>
+      <div class="form-grid">
+        <div class="full"><label>Nama paket</label><input name="nama" maxlength="150" class="form-control" required value="<?= e((string)$form['nama']) ?>"></div>
+        <div><label>Harga per orang (Rp)</label><input name="harga" type="number" min="0.01" max="9999999999.99" step="0.01" class="form-control" required value="<?= e((string)$form['harga']) ?>"></div>
+        <div><label>Durasi</label><input name="durasi" maxlength="50" placeholder="2 hari 1 malam" class="form-control" value="<?= e((string)$form['durasi']) ?>"></div>
+        <div><label>Kategori</label><select name="kategori" class="form-select">
+          <?php foreach (['lokal'=>'Lokal','mancanegara'=>'Mancanegara'] as $key=>$label): ?><option value="<?= $key ?>" <?= $form['kategori']===$key?'selected':'' ?>><?= $label ?></option><?php endforeach; ?>
+        </select></div>
+        <div><label>Status</label><select name="status" class="form-select">
+          <?php foreach (['aktif'=>'Aktif','nonaktif'=>'Nonaktif'] as $key=>$label): ?><option value="<?= $key ?>" <?= $form['status']===$key?'selected':'' ?>><?= $label ?></option><?php endforeach; ?>
+        </select></div>
+        <div class="full"><label>Foto sampul</label><input type="file" name="gambar" accept="image/jpeg,image/png,image/gif,image/webp" class="form-control">
+          <small>JPEG, PNG, GIF, WebP · maksimal 5 MB. Kosongkan untuk mempertahankan foto lama.</small>
+          <?php if ($edit && $edit['gambar']): ?><img class="existing-preview" src="../uploads/<?= e($edit['gambar']) ?>" alt="Foto saat ini"><?php endif; ?>
         </div>
-
-        <div style="display:flex;gap:0.6rem;margin-top:1.1rem;flex-wrap:wrap;">
-          <?php if ($edit): ?>
-            <button name="update" class="btn-update">💾 Update Paket</button>
-            <a href="packages.php" class="btn-aik" style="background:#94a3b8;">Cancel</a>
-          <?php else: ?>
-            <button name="tambah" class="btn-update">＋ Simpan Paket</button>
-          <?php endif; ?>
-        </div>
-      </form>
+        <div class="full"><label>Deskripsi lengkap</label><textarea name="deskripsi" class="form-control" rows="5" required><?= e((string)$form['deskripsi']) ?></textarea></div>
+      </div>
+      <?php require __DIR__ . '/../includes/editor_form.php'; ?>
+      <div class="filter-bar"><button name="save" class="btn-aik">Simpan paket</button><?php if ($edit): ?><a href="packages.php">Batal</a><?php endif; ?></div>
+    </form>
+  </section>
+  <section class="panel">
+    <h4>Daftar paket · <?= $pagination['total'] ?></h4>
+    <form method="get" class="filter-bar">
+      <input name="q" class="form-control" placeholder="Cari paket" value="<?= e($q) ?>">
+      <select name="status" class="form-select" aria-label="Status"><option value="">Semua status</option>
+        <?php foreach (['aktif','nonaktif'] as $s): ?><option value="<?= $s ?>" <?= $status===$s?'selected':'' ?>><?= ucfirst($s) ?></option><?php endforeach; ?>
+      </select>
+      <select name="category" class="form-select" aria-label="Kategori"><option value="">Semua kategori</option>
+        <?php foreach (['lokal','mancanegara'] as $s): ?><option value="<?= $s ?>" <?= $category===$s?'selected':'' ?>><?= ucfirst($s) ?></option><?php endforeach; ?>
+      </select>
+      <button class="btn-aik">Cari</button><a href="packages.php">Reset</a>
+    </form>
+    <?php if (!$rows): ?><p>Tidak ada paket yang cocok.</p><?php endif; ?>
+    <div class="admin-records">
+    <?php foreach ($rows as $r): ?>
+      <article class="admin-record">
+        <?php if ($r['gambar']): ?><img src="../uploads/<?= e($r['gambar']) ?>" alt=""><?php endif; ?>
+        <div class="record-info"><strong><?= e($r['nama']) ?></strong><small>Rp <?= number_format($r['harga'],0,',','.') ?> · <?= e((string)$r['durasi']) ?> · <?= e($r['kategori']) ?></small><small><?= e($r['status']) ?></small></div>
+        <div class="actions-cell"><a class="btn-edit-sm" href="?edit=<?= (int)$r['id'] ?>">Edit</a>
+          <?= admin_action_button('hapus', (int)$r['id'], 'Hapus') ?></div>
+      </article>
+    <?php endforeach; ?>
     </div>
-
-    <div class="panel">
-      <h4>Semua Paket (<?= count($rows) ?>)</h4>
-      <table class="table-aik">
-        <thead><tr><th>Gambar</th><th>Nama</th><th>Harga</th><th>Durasi</th><th>Kategori</th><th>Status</th><th>Aksi</th></tr></thead>
-        <tbody>
-          <?php foreach ($rows as $r): ?>
-          <tr>
-            <td><?php if ($r['gambar']): ?><img src="../uploads/<?= e($r['gambar']) ?>"><?php else: ?>—<?php endif; ?></td>
-            <td><?= e($r['nama']) ?></td>
-            <td>Rp <?= number_format($r['harga'],0,',','.') ?></td>
-            <td><?= e($r['durasi']) ?></td>
-            <td><?= e($r['kategori']) ?></td>
-            <td><?= e($r['status']) ?></td>
-            <td class="actions-cell">
-              <a href="?edit=<?= $r['id'] ?>" class="btn-edit-sm">✏ Edit</a>
-              <a href="?hapus=<?= $r['id'] ?>" class="btn-danger-sm" onclick="return confirm('Hapus paket ini?')">🗑 Hapus</a>
-            </td>
-          </tr>
-          <?php endforeach; ?>
-        </tbody>
-      </table>
-    </div>
-  </main>
-</div>
-</body>
-</html>
+    <?php admin_page_links($pagination); ?>
+  </section>
+</main></div></body></html>

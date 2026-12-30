@@ -1,95 +1,108 @@
 <?php
 require __DIR__ . '/../includes/auth.php';
-require __DIR__ . '/../config/db.php';
 require __DIR__ . '/../includes/security.php';
-
-if (isset($_POST['tambah'])) {
+require __DIR__ . '/../includes/editor_details.php';
+require __DIR__ . '/../includes/admin_pagination.php';
+$edit = null; $errors = [];
+if (isset($_GET['edit'])) {
+    $stmt = $pdo->prepare("SELECT * FROM articles WHERE id=?");
+    $stmt->execute([(int)$_GET['edit']]); $edit = $stmt->fetch() ?: null;
+}
+$form = $edit ?? ['judul'=>'','slug'=>'','penulis'=>'','konten'=>'','gambar'=>''];
+$details = $edit ? editor_details($pdo, 'articles', (int)$edit['id']) : [];
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
-    $gambar = '';
-    if (!empty($_FILES['gambar']['name'])) {
-        $gambar = time() . '_' . basename($_FILES['gambar']['name']);
-        move_uploaded_file($_FILES['gambar']['tmp_name'], __DIR__ . '/../uploads/' . $gambar);
+    if (isset($_POST['hapus'])) {
+        $id = (int)$_POST['hapus'];
+        $pdo->beginTransaction();
+        try {
+            $pdo->prepare("DELETE FROM articles WHERE id=?")->execute([$id]);
+            $pdo->prepare("DELETE FROM editor_details WHERE entity='articles' AND record_id=?")->execute([$id]);
+            $pdo->commit();
+        } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
+        header('Location: articles.php'); exit;
     }
-    $slug = strtolower(trim(preg_replace('/[^a-z0-9]+/i','-', $_POST['judul']), '-'));
-    $pdo->prepare("INSERT INTO articles (judul,slug,konten,gambar,penulis) VALUES (?,?,?,?,?)")
-        ->execute([$_POST['judul'],$slug,$_POST['konten'],$gambar,$_POST['penulis']]);
-    header('Location: articles.php'); exit;
+    if (isset($_POST['save'])) {
+        $id = (int)($_POST['id'] ?? 0);
+        if ($id) {
+            $stmt = $pdo->prepare("SELECT * FROM articles WHERE id=?");
+            $stmt->execute([$id]); $edit = $stmt->fetch() ?: null;
+            if (!$edit) $errors[] = 'Artikel tidak ditemukan.';
+        }
+        foreach (['judul','slug','penulis','konten'] as $field)
+            $form[$field] = is_string($_POST[$field] ?? null) ? trim($_POST[$field]) : '';
+        $details = read_editor_details('articles');
+        if ($form['judul'] === '' || strlen($form['judul']) > 200) $errors[] = 'Judul wajib diisi, maksimal 200 karakter.';
+        if (strlen($form['penulis']) > 100) $errors[] = 'Nama penulis maksimal 100 karakter.';
+        if ($form['konten'] === '') $errors[] = 'Isi artikel wajib diisi.';
+        $slug = $form['slug'] !== '' ? strtolower($form['slug']) : strtolower(trim(preg_replace('/[^a-z0-9]+/i', '-', $form['judul']), '-'));
+        if ($slug === '') $slug = 'artikel';
+        if (strlen($slug) > 200 || !preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $slug)) $errors[] = 'Slug hanya boleh berisi huruf kecil, angka, dan tanda hubung.';
+        $stmt = $pdo->prepare("SELECT id FROM articles WHERE slug=? AND id<>?");
+        $stmt->execute([$slug, $id]);
+        if ($stmt->fetch()) $errors[] = 'Slug sudah digunakan. Masukkan slug lain.';
+        if (!$errors) {
+            $image = save_uploaded_image('gambar', (string)($edit['gambar'] ?? ''));
+            $pdo->beginTransaction();
+            try {
+                $values = [$form['judul'],$slug,$form['konten'],$image,$form['penulis']];
+                if ($id) {
+                    $values[] = $id;
+                    $pdo->prepare("UPDATE articles SET judul=?,slug=?,konten=?,gambar=?,penulis=? WHERE id=?")->execute($values);
+                } else {
+                    $pdo->prepare("INSERT INTO articles (judul,slug,konten,gambar,penulis) VALUES (?,?,?,?,?)")->execute($values);
+                    $id = (int)$pdo->lastInsertId();
+                }
+                save_editor_details($pdo, 'articles', $id, $details);
+                $pdo->commit();
+            } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
+            header('Location: articles.php?saved=1'); exit;
+        }
+    }
 }
-if (isset($_GET['hapus'])) {
-    $pdo->prepare("DELETE FROM articles WHERE id=?")->execute([(int)$_GET['hapus']]);
-    header('Location: articles.php'); exit;
-}
-$rows = $pdo->query("SELECT * FROM articles ORDER BY id DESC")->fetchAll();
+[$rows, $pagination] = admin_paginate($pdo, 'SELECT * FROM articles ORDER BY id DESC');
+$entity = 'articles';
 ?>
 <!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<title>Articles — Admin</title>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../assets/css/admin.css">
-</head>
-<body>
-<div class="admin-wrap">
-  <aside class="admin-side">
-    <div class="brand">Visit <span>Aikbukak</span></div>
-    <nav>
-      <a href="index.php">Dashboard</a>
-      <a href="hero.php">Hero <a href="index.php">Dashboard</a> Banner</a>
-      <a href="packages.php">Packages</a>
-      <a href="slides.php">Homepage Slides</a>
-      <a href="guides.php">Guides</a>
-      <a href="gallery.php">Gallery</a>
-      <a href="articles.php" class="active">Articles</a>
-      <a href="experiences.php">Experiences</a>
-      <a href="ratings.php">Ratings</a>
-      <a href="tripod.php">Tripod & Google</a>
-      <a href="contact.php">Messages</a>
-      <a href="chats.php">Chat CS</a>
-      <a href="bookings.php">Bookings</a>
-    </nav>
-    <a href="logout.php" class="logout">→ Logout</a>
-  </aside>
-  <main class="admin-main">
-    <div class="admin-head">
-      <div><h2>Articles</h2><div class="sub">Publish travel stories and guides.</div></div>
-    </div>
-
-    <div class="panel">
-      <h4>New Article</h4>
-      <form method="post" enctype="multipart/form-data">
-        <?= csrf_field() ?>
-        <div class="row g-2">
-          <div class="col-md-6"><label>Title</label><input name="judul" class="form-control" required></div>
-          <div class="col-md-3"><label>Author</label><input name="penulis" class="form-control"></div>
-          <div class="col-md-3"><label>Cover Image</label><input type="file" name="gambar" class="form-control"></div>
-          <div class="col-12 mt-2"><label>Content</label><textarea name="konten" class="form-control" rows="5"></textarea></div>
-          <div class="col-12 mt-2"><button name="tambah" class="btn-aik">Publish</button></div>
+<html lang="id"><head><meta charset="UTF-8">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/svg+xml" href="../assets/img/visit-aikbukak-logo.svg"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Artikel — Admin</title><link rel="stylesheet" href="../assets/css/admin.css"></head>
+<body><div class="admin-wrap">
+<?php require __DIR__ . '/../includes/admin_sidebar.php'; ?>
+<main class="admin-main">
+  <div class="admin-head"><div><h2>Artikel</h2><div class="sub">Tulis dan kelola artikel wisata.</div></div></div>
+  <?php if (isset($_GET['saved'])): ?><div class="alert-ok">Artikel berhasil disimpan.</div><?php endif; ?>
+  <?php foreach ($errors as $error): ?><div class="alert-error"><?= e($error) ?></div><?php endforeach; ?>
+  <section class="panel"><h4><?= $edit ? 'Edit artikel' : 'Artikel baru' ?></h4>
+    <form method="post" enctype="multipart/form-data">
+      <?= csrf_field() ?>
+      <?php if ($edit): ?><input type="hidden" name="id" value="<?= (int)$edit['id'] ?>"><?php endif; ?>
+      <div class="form-grid">
+        <div class="full"><label>Judul</label><input name="judul" class="form-control" maxlength="200" required value="<?= e((string)$form['judul']) ?>"></div>
+        <div><label>Penulis</label><input name="penulis" class="form-control" maxlength="100" value="<?= e((string)$form['penulis']) ?>"></div>
+        <div><label>Slug URL</label><input name="slug" class="form-control" maxlength="200" placeholder="Otomatis dari judul" value="<?= e((string)$form['slug']) ?>"></div>
+        <div class="full"><label>Foto sampul</label><input type="file" name="gambar" accept="image/jpeg,image/png,image/gif,image/webp" class="form-control">
+          <small>JPEG, PNG, GIF, WebP · maksimal 5 MB.</small>
+          <?php if ($edit && $edit['gambar']): ?><img class="existing-preview" src="../uploads/<?= e($edit['gambar']) ?>" alt="Foto saat ini"><?php endif; ?>
         </div>
-      </form>
-    </div>
-
-    <div class="panel">
-      <h4>All Articles</h4>
-      <table class="table-aik">
-        <thead><tr><th>Image</th><th>Title</th><th>Author</th><th>Date</th><th>Action</th></tr></thead>
-        <tbody>
-          <?php foreach ($rows as $r): ?>
-          <tr>
-            <td><?php if ($r['gambar']): ?><img src="../uploads/<?= e($r['gambar']) ?>"><?php else: ?>—<?php endif; ?></td>
-            <td>
-              <?= e($r['judul']) ?><br>
-              <a href="../article.php?slug=<?= e($r['slug']) ?>" target="_blank" style="font-size:0.75rem;color:#2f7d5b;">View ↗</a>
-            </td>
-            <td><?= e($r['penulis']) ?></td>
-            <td><?= date('M d, Y', strtotime($r['created_at'])) ?></td>
-            <td><a href="?hapus=<?= $r['id'] ?>" class="btn-danger-sm" onclick="return confirm('Delete this article?')">Delete</a></td>
-          </tr>
-          <?php endforeach; ?>
-        </tbody>
-      </table>
-    </div>
-  </main>
-</div>
-</body>
-</html>
+        <div class="full"><label>Isi lengkap artikel</label><textarea name="konten" class="form-control" rows="14" required><?= e((string)$form['konten']) ?></textarea></div>
+      </div>
+      <?php require __DIR__ . '/../includes/editor_form.php'; ?>
+      <div class="filter-bar"><button name="save" class="btn-aik">Simpan artikel</button><?php if ($edit): ?><a href="articles.php">Batal</a><?php endif; ?></div>
+    </form>
+  </section>
+  <section class="panel"><h4>Daftar artikel · <?= $pagination['total'] ?></h4>
+    <?php if (!$rows): ?><p>Belum ada artikel.</p><?php endif; ?>
+    <?php foreach ($rows as $r): ?>
+      <article class="admin-record">
+        <?php if ($r['gambar']): ?><img src="../uploads/<?= e($r['gambar']) ?>" alt=""><?php endif; ?>
+        <div class="record-info"><strong><?= e($r['judul']) ?></strong><small><?= e((string)$r['penulis']) ?> · <?= e($r['created_at']) ?></small></div>
+        <div class="actions-cell"><a class="btn-edit-sm" href="?edit=<?= (int)$r['id'] ?>">Edit</a>
+          <a href="../article.php?slug=<?= rawurlencode($r['slug']) ?>" target="_blank" rel="noopener">Lihat ↗</a>
+          <?= admin_action_button('hapus', (int)$r['id'], 'Hapus') ?></div>
+      </article>
+    <?php endforeach; ?>
+    <?php admin_page_links($pagination); ?>
+  </section>
+</main></div></body></html>

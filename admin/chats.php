@@ -1,6 +1,6 @@
 <?php
 require __DIR__ . '/../includes/auth.php';
-require __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/../config/db.php';
 require __DIR__ . '/../includes/security.php';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['session_key'])) {
@@ -13,15 +13,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !empty($_POST['session_key'])) {
     header('Location: chats.php?open=' . urlencode($key)); exit;
 }
 
-if (isset($_GET['baca'])) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['baca'])) {
+    csrf_check();
     $pdo->prepare("UPDATE chats SET dibaca=1 WHERE session_key=? AND pengirim='user'")
-        ->execute([$_GET['baca']]);
-    header('Location: chats.php?open=' . urlencode($_GET['baca'])); exit;
+        ->execute([$_POST['baca']]);
+    header('Location: chats.php?open=' . urlencode($_POST['baca'])); exit;
 }
 
-$sessions = $pdo->query("SELECT session_key, MAX(id) AS last_id, COUNT(*) AS total,
+require_once __DIR__ . '/../includes/admin_pagination.php';
+[$sessions, $pagination] = admin_paginate($pdo, "SELECT session_key, MAX(id) AS last_id, COUNT(*) AS total,
     SUM(CASE WHEN dibaca=0 AND pengirim='user' THEN 1 ELSE 0 END) AS unread
-    FROM chats GROUP BY session_key ORDER BY last_id DESC")->fetchAll();
+    FROM chats GROUP BY session_key ORDER BY last_id DESC");
 
 $active = $_GET['open'] ?? ($sessions[0]['session_key'] ?? '');
 $messages = [];
@@ -35,31 +37,16 @@ if ($active) {
 <html lang="id">
 <head>
 <meta charset="UTF-8">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/svg+xml" href="../assets/img/visit-aikbukak-logo.svg">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Chat CS — Admin</title>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../assets/css/admin.css">
 </head>
 <body>
 <div class="admin-wrap">
-  <aside class="admin-side">
-    <div class="brand">Visit <span>Aikbukak</span></div>
-    <nav>
-      <a href="index.php">Dashboard</a>
-      <a href="hero.php">Hero & Banner</a>
-      <a href="slides.php">Kartu Melayang</a>
-      <a href="packages.php">Packages</a>
-      <a href="guides.php">Guides</a>
-      <a href="gallery.php">Gallery</a>
-      <a href="articles.php">Articles</a>
-      <a href="experiences.php">Experiences</a>
-      <a href="ratings.php">Ratings</a>
-      <a href="tripod.php">Tripod & Google</a>
-      <a href="contact.php">Messages</a>
-      <a href="bookings.php">Bookings</a>
-      <a href="chats.php" class="active">Chat CS</a>
-    </nav>
-    <a href="logout.php" class="logout">→ Logout</a>
-  </aside>
+  <?php require __DIR__ . '/../includes/admin_sidebar.php'; ?>
 
   <main class="admin-main">
     <div class="admin-head">
@@ -79,18 +66,26 @@ if ($active) {
               <?php endif; ?>
             </a>
           <?php endforeach; ?>
+          <?php admin_page_links($pagination); ?>
         </div>
       </div>
 
       <div class="col-lg-8">
         <div class="panel">
           <h4>Percakapan: <?= e($active ?: '—') ?></h4>
+          <?php if ($active): ?>
+            <form method="post">
+              <?= csrf_field() ?>
+              <input type="hidden" name="baca" value="<?= e($active) ?>">
+              <button class="btn-aik" type="submit">Tandai sudah dibaca</button>
+            </form>
+          <?php endif; ?>
           <?php if (!$active): ?>
             <p style="color:var(--muted);">Pilih percakapan di kiri.</p>
           <?php else: ?>
-            <div style="max-height:440px;overflow-y:auto;display:flex;flex-direction:column;gap:0.6rem;padding:0.5rem;margin-bottom:1rem;background:#f8fafd;border-radius:12px;">
+            <div class="live-chat admin-chat" data-chat-feed="chat-updates.php?key=<?= urlencode($active) ?>" style="max-height:440px;overflow-y:auto;display:flex;flex-direction:column;gap:0.6rem;padding:0.5rem;margin-bottom:1rem;background:#f8fafd;border-radius:12px;">
               <?php foreach ($messages as $m): ?>
-                <div style="display:flex;justify-content:<?= $m['pengirim']==='admin' ? 'flex-end' : 'flex-start' ?>;">
+                <div data-message-id="<?= (int)$m['id'] ?>" style="display:flex;justify-content:<?= $m['pengirim']==='admin' ? 'flex-end' : 'flex-start' ?>;">
                   <div style="max-width:75%;padding:0.65rem 0.9rem;border-radius:13px;font-size:0.86rem;
                     background:<?= $m['pengirim']==='admin' ? '#1b5b8a' : '#ffffff' ?>;
                     color:<?= $m['pengirim']==='admin' ? '#fff' : '#0b2545' ?>;
@@ -116,5 +111,6 @@ if ($active) {
     </div>
   </main>
 </div>
+<script src="../assets/js/chat-live.js" defer></script>
 </body>
 </html>

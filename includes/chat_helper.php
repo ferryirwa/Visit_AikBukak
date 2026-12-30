@@ -10,7 +10,7 @@ function chat_session_key(): string {
 
 function generate_tracking_code(PDO $pdo): string {
     do {
-        $code = 'Aik-' . date('ymd') . '-' . strtoupper(bin2hex(random_bytes(2)));
+        $code = 'Aik-' . date('ymd') . '-' . strtoupper(bin2hex(random_bytes(16)));
         $stmt = $pdo->prepare("SELECT COUNT(*) FROM bookings WHERE tracking_code=?");
         $stmt->execute([$code]);
     } while ((int)$stmt->fetchColumn() > 0);

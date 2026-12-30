@@ -1,5 +1,6 @@
 <?php
 $pageTitle = 'Visit Aikbukak — Travel Beyond Limits';
+$showDestinationMap = true;
 require __DIR__ . '/includes/header.php';
 
 /* =========================================================
@@ -13,11 +14,17 @@ $hero = [
     'btn_link' => 'packages.php',
     'bg_image' => ''
 ];
+foreach (['kicker', 'title', 'subtitle', 'btn_text'] as $key) {
+    $hero[$key] = ui($hero[$key]);
+}
 try {
     $row = $pdo->query("SELECT * FROM hero_settings WHERE id=1")->fetch();
     if ($row) {
         foreach (['kicker','title','subtitle','btn_text','btn_link','bg_image'] as $k) {
-            if (isset($row[$k]) && trim($row[$k]) !== '') $hero[$k] = $row[$k];
+            if (isset($row[$k]) && trim($row[$k]) !== '') {
+                $hero[$k] = in_array($k, ['kicker', 'title', 'subtitle', 'btn_text'], true)
+                    ? content_text('hero_settings', $row, $k) : $row[$k];
+            }
         }
     }
 } catch (Exception $e) {
@@ -32,15 +39,15 @@ $heroBg = $hero['bg_image'] && file_exists(__DIR__ . '/uploads/' . $hero['bg_ima
    DATA DARI ADMIN
    ========================================================= */
 $slides   = $pdo->query("SELECT * FROM homepage_slides ORDER BY urutan ASC, id DESC LIMIT 5")->fetchAll();
-$packages = $pdo->query("SELECT * FROM packages WHERE status='aktif' ORDER BY id DESC LIMIT 6")->fetchAll();
+$packages = $pdo->query("SELECT * FROM packages WHERE status='aktif' ORDER BY id DESC")->fetchAll();
 $gallery  = $pdo->query("SELECT * FROM gallery ORDER BY id DESC LIMIT 8")->fetchAll();
 $ratings  = $pdo->query("SELECT * FROM ratings ORDER BY id DESC LIMIT 6")->fetchAll();
 $avgRate  = $pdo->query("SELECT AVG(nilai) FROM ratings")->fetchColumn();
-$guides   = $pdo->query("SELECT * FROM guides ORDER BY id DESC LIMIT 4")->fetchAll();
+$guides   = $pdo->query("SELECT * FROM guides ORDER BY id DESC")->fetchAll();
 ?>
 
 <!-- ============ HERO LANGIT + 5 KARTU DESTINASI 3D ============ -->
-<section class="hero-sky"
+<section class="hero-sky home-hero"
   style="background:
     linear-gradient(180deg, rgba(20,84,130,0.55) 0%, rgba(37,114,164,0.30) 45%, rgba(240,247,252,0.92) 100%),
     url('<?= $heroBg ?>') center/cover no-repeat;">
@@ -52,134 +59,161 @@ $guides   = $pdo->query("SELECT * FROM guides ORDER BY id DESC LIMIT 4")->fetchA
     <a href="<?= e($hero['btn_link']) ?>" class="btn-hero-white"><?= e($hero['btn_text']) ?></a>
   </div>
 
+  <?php if ($slides || $packages): ?>
   <div class="hero-cards-stage">
     <div class="hero-cards-track">
       <?php if ($slides): ?>
         <?php foreach ($slides as $s): ?>
           <a href="packages.php" class="travel-card">
-            <img src="uploads/<?= e($s['gambar']) ?>" alt="<?= e($s['judul']) ?>">
+            <img src="uploads/<?= e($s['gambar']) ?>" alt="" decoding="async">
             <div class="tc-info">
-              <div class="tc-country"><?= e($s['judul']) ?></div>
-              <div class="tc-city"><?= e($s['subjudul'] ?: 'Aikbukak') ?></div>
+              <div class="tc-country"><?= e(content_text('homepage_slides', $s, 'judul')) ?></div>
+              <div class="tc-city"><?= e(content_text('homepage_slides', $s, 'subjudul') ?: 'Aikbukak') ?></div>
             </div>
-            <span class="tc-arrow">↗</span>
+            <span class="tc-arrow" aria-hidden="true">&nearr;</span>
           </a>
         <?php endforeach; ?>
       <?php else: ?>
-        <?php
-        $fallback = [
-          ['Indonesia', 'Bali', 'https://images.unsplash.com/photo-1537996194471-e657df975ab4?w=600&q=80'],
-          ['United States', 'New York', 'https://images.unsplash.com/photo-1496442226666-8d4d0e62e6e9?w=600&q=80'],
-          ['Japan', 'Tokyo', 'https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?w=600&q=80'],
-          ['France', 'Paris', 'https://images.unsplash.com/photo-1502602898657-3e91760cbb34?w=600&q=80'],
-          ['China', 'Shanghai', 'https://images.unsplash.com/photo-1548919973-5cef591cdbc9?w=600&q=80'],
-        ];
-        foreach ($fallback as [$country, $city, $img]): ?>
-          <a href="packages.php" class="travel-card">
-            <img src="<?= $img ?>" alt="<?= e($country) ?>">
+        <?php foreach (array_slice($packages, 0, 5) as $p): ?>
+          <a href="package.php?id=<?= (int)$p['id'] ?>" class="travel-card">
+            <?php if ($p['gambar']): ?><img src="uploads/<?= e($p['gambar']) ?>" alt="" decoding="async"><?php endif; ?>
             <div class="tc-info">
-              <div class="tc-country"><?= e($country) ?></div>
-              <div class="tc-city"><?= e($city) ?></div>
+              <div class="tc-country"><?= e(content_text('packages', $p, 'nama')) ?></div>
+              <div class="tc-city">Aikbukak</div>
             </div>
-            <span class="tc-arrow">↗</span>
+            <span class="tc-arrow" aria-hidden="true">&nearr;</span>
           </a>
         <?php endforeach; ?>
       <?php endif; ?>
     </div>
   </div>
+  <?php endif; ?>
 </section>
 
-<!-- ============ TRENDING DEALS ============ -->
-<section class="section">
+<!-- Tour packages -->
+<section class="collection-section" id="packages">
   <div class="container">
-    <div class="deals-head">
-      <h2 class="deals-title">Trending <span class="pill-white">deals</span></h2>
-      <p class="deals-desc">Handpicked stays and tours you'll love. Limited-time offers, unforgettable landscapes.</p>
+    <div class="collection-heading">
+      <div>
+        <div class="section-label"><?= $lang === 'id' ? 'Paket wisata' : 'Tour packages' ?></div>
+        <h2 class="section-title"><?= $lang === 'id' ? 'Jelajahi paket wisata' : 'Explore our tours' ?></h2>
+        <p class="section-desc"><?= $lang === 'id' ? 'Pilih perjalanan yang sesuai dengan rencana Anda.' : 'Find a journey that fits your plans.' ?></p>
+      </div>
+      <div class="collection-actions">
+        <a href="packages.php" class="collection-link"><?= $lang === 'id' ? 'Semua paket' : 'All packages' ?> &rarr;</a>
+        <?php if (count($packages) > 1): $railId = 'home-packages'; require __DIR__ . '/includes/rail_controls.php'; endif; ?>
+      </div>
     </div>
-
-    <div class="deals-grid">
-      <?php if (!$packages): ?>
-        <div class="col-12"><p class="text-muted">Belum ada paket. Tambahkan dari admin.</p></div>
-      <?php endif; ?>
-      <?php foreach ($packages as $p): ?>
-        <a href="package.php?id=<?= $p['id'] ?>" class="deal-card reveal">
-          <?php if ($p['gambar']): ?>
-            <img src="uploads/<?= e($p['gambar']) ?>" alt="<?= e($p['nama']) ?>">
-          <?php else: ?>
-            <img src="https://images.unsplash.com/photo-1501785888041-af3ef285b470?w=700&q=80" alt="<?= e($p['nama']) ?>">
-          <?php endif; ?>
-          <div class="deal-top">
-            <div class="place"><?= e($p['nama']) ?></div>
-            <div class="from">Rp <?= number_format($p['harga'],0,',','.') ?> · ≈ $<?= number_format($p['harga']/15500,0) ?></div>
-          </div>
-          <div class="deal-bottom" style="display:flex;justify-content:flex-end;">
-            <span class="deal-arrow">↗</span>
-          </div>
-        </a>
-      <?php endforeach; ?>
-    </div>
-
-    <div class="deals-pager">
-      <a href="packages.php" class="pager-btn">←</a>
-      <a href="packages.php" class="pager-btn active">→</a>
-    </div>
+    <?php if (!$packages): ?>
+      <p class="collection-empty"><?= $lang === 'id' ? 'Belum ada paket wisata.' : 'No tours available yet.' ?></p>
+    <?php else: ?>
+      <div class="collection-grid package-collection" id="home-packages" tabindex="0" aria-label="<?= e(ui("Tour packages")) ?>">
+        <?php foreach ($packages as $p) require __DIR__ . '/includes/package_card.php'; ?>
+      </div>
+    <?php endif; ?>
   </div>
 </section>
 
-<!-- ============ GALERI DARI ADMIN ============ -->
-<?php if ($gallery): ?>
-<section class="section" style="background:var(--sand);">
+<!-- Photo gallery -->
+<section class="collection-section" id="gallery">
   <div class="container">
-    <div class="section-label">Gallery</div>
-    <h2 class="section-title">Moments from Aikbukak</h2>
-    <p class="section-desc">Real photos uploaded by our team.</p>
-    <div class="gallery-masonry">
-      <?php foreach ($gallery as $i => $g):
-        $cls = ($i === 0) ? 'tall wide' : (($i === 3) ? 'tall' : (($i === 5) ? 'wide' : ''));
-      ?>
-        <div class="g-item <?= $cls ?> reveal">
-          <img src="uploads/<?= e($g['gambar']) ?>" alt="<?= e($g['judul']) ?>">
-          <?php if ($g['judul']): ?><div class="g-cap"><?= e($g['judul']) ?></div><?php endif; ?>
+    <div class="collection-heading">
+      <div>
+        <div class="section-label"><?= $lang === 'id' ? 'Galeri' : 'Gallery' ?></div>
+        <h2 class="section-title"><?= $lang === 'id' ? 'Potret Aikbukak' : 'Moments from Aikbukak' ?></h2>
+        <p class="section-desc"><?= $lang === 'id' ? 'Lihat foto tempat dan cerita perjalanan kami.' : 'A look at the places and moments along the way.' ?></p>
+      </div>
+      <div class="collection-actions">
+        <a href="gallery.php" class="collection-link"><?= $lang === 'id' ? 'Semua foto' : 'Full gallery' ?> &rarr;</a>
+      </div>
+    </div>
+    <?php if (!$gallery): ?>
+      <p class="collection-empty"><?= $lang === 'id' ? 'Belum ada foto.' : 'No photos yet.' ?></p>
+    <?php else: ?>
+      <div class="gallery-showcase" id="home-gallery" aria-label="<?= e(ui("Photo gallery")) ?>">
+        <?php foreach ($gallery as $g): ?>
+          <a class="browse-card photo-tile" href="gallery.php#photo-<?= (int)$g['id'] ?>" aria-label="<?= e(content_text('gallery', $g, 'judul') ?: ui('View photo')) ?>">
+            <img src="uploads/<?= e($g['gambar']) ?>" alt="" loading="lazy" decoding="async">
+            <?php if ($g['judul']): ?><span><?= e(content_text('gallery', $g, 'judul')) ?></span><?php endif; ?>
+          </a>
+        <?php endforeach; ?>
+      </div>
+    <?php endif; ?>
+  </div>
+</section>
+
+<!-- Destination map -->
+<?php $destinations = require __DIR__ . '/includes/destinations.php'; ?>
+<section class="collection-section destination-section" id="destinations">
+  <div class="container">
+    <div class="section-label"><?= e(ui('Explore Lombok')) ?></div>
+    <h2 class="section-title"><?= e(ui('Lombok destination map')) ?></h2>
+    <p class="section-desc"><?= e(ui('Select a marker to explore destinations around Lombok.')) ?></p>
+    <div id="destinationMap" class="destination-map" role="region" aria-label="<?= e(ui('Lombok destination map')) ?>">
+      <span class="map-placeholder"><?= e(ui('Map unavailable. Check your internet connection.')) ?></span>
+    </div>
+    <p class="map-note"><?= e(ui('Map locations are approximate. An internet connection is required for map tiles.')) ?></p>
+    <script type="application/json" id="destinationData"><?= json_encode($destinations, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?></script>
+  </div>
+</section>
+
+<!-- About us -->
+<section class="about-section" id="about">
+  <div class="container">
+    <div class="about-layout">
+      <div class="about-copy">
+        <div class="section-label"><?= $lang === 'id' ? 'Tentang kami' : 'About us' ?></div>
+        <h2 class="section-title"><?= $lang === 'id' ? 'Kenali Visit Aikbukak' : 'Get to know Visit Aikbukak' ?></h2>
+        <?php if ($lang === 'id'): ?>
+          <p>Visit Aikbukak membantu wisatawan menjelajahi keindahan alam dan budaya Lombok melalui pilihan paket wisata yang menampilkan pesona Aikbukak dan sekitarnya.</p>
+          <p>Temukan inspirasi dari galeri kami, kenali pemandu lokal, dan hubungi tim kami untuk membantu merencanakan perjalanan Anda.</p>
+        <?php else: ?>
+          <p>Visit Aikbukak helps travelers explore the nature and culture of Lombok through tour packages showcasing Aikbukak and its surroundings.</p>
+          <p>Browse our gallery, meet local guides, and contact our team for help planning your journey.</p>
+        <?php endif; ?>
+        <div class="about-actions">
+          <a class="btn-aik" href="packages.php"><?= $lang === 'id' ? 'Jelajahi paket' : 'Explore packages' ?> &rarr;</a>
+          <a class="collection-link" href="contact.php"><?= $lang === 'id' ? 'Hubungi kami' : 'Contact us' ?></a>
         </div>
-      <?php endforeach; ?>
-    </div>
-    <div class="text-center mt-4">
-      <a href="gallery.php" class="btn-aik">View Full Gallery</a>
+      </div>
+      <div class="about-visual">
+        <?php if (!empty($gallery[0]['gambar'])): ?>
+          <img src="uploads/<?= e($gallery[0]['gambar']) ?>" alt="<?= e($gallery[0]['judul'] ?: 'Aikbukak') ?>" loading="lazy" decoding="async">
+        <?php else: ?>
+          <div class="about-visual-fallback" aria-hidden="true">Visit<br>Aikbukak</div>
+        <?php endif; ?>
+        <div class="about-visual-label">Lombok, Indonesia</div>
+      </div>
     </div>
   </div>
 </section>
-<?php endif; ?>
 
 <!-- ============ RATING DARI ADMIN ============ -->
 <section class="section">
   <div class="container">
-    <div class="section-label">Reviews</div>
-    <h2 class="section-title">What Travelers Say</h2>
+    <div class="section-label"><?= e(ui("Reviews")) ?></div>
+    <h2 class="section-title"><?= e(ui("What Travelers Say")) ?></h2>
     <p class="section-desc">
-      Honest ratings from visitors around the world.
+      <?= e(ui("Honest ratings from visitors around the world.")) ?>
       <?php if ($avgRate): ?>
         <br><span class="stars"><?= str_repeat('★', round($avgRate)) ?></span>
         <strong><?= number_format($avgRate,1) ?>/5</strong>
       <?php endif; ?>
     </p>
+    <a class="collection-link review-more" href="ratings.php"><?= e(ui('Read and write reviews')) ?> →</a>
     <div class="row g-3">
       <?php if (!$ratings): ?>
-        <div class="col-md-4">
-          <div class="review-card reveal">
-            <div class="stars">★★★★★</div>
-            <p class="rv-text">“An unforgettable trip with friendly local guides.”</p>
-            <div class="rv-author">Sarah M. — Australia</div>
-            <div class="rv-date">Sample</div>
-          </div>
-        </div>
+        <div class="col-12"><p class="collection-empty"><?= e(ui('No reviews yet.')) ?></p></div>
       <?php endif; ?>
       <?php foreach ($ratings as $r): ?>
         <div class="col-md-4">
           <div class="review-card reveal">
-            <div class="stars"><?= str_repeat('★', (int)$r['nilai']) ?></div>
-            <p class="rv-text">“<?= nl2br(e($r['komentar'])) ?>”</p>
-            <div class="rv-author"><?= e($r['nama']) ?></div>
-            <div class="rv-date"><?= date('M d, Y', strtotime($r['created_at'])) ?></div>
+            <div class="stars" aria-label="<?= (int)$r['nilai'] ?>/5"><?= str_repeat('★', (int)$r['nilai']) ?></div>
+            <p class="rv-text">“<?= nl2br(e(content_text('ratings', $r, 'komentar'))) ?>”</p>
+            <div class="review-author-line">
+              <span class="review-avatar" aria-hidden="true"><?= e(strtoupper(function_exists('mb_substr') ? mb_substr($r['nama'], 0, 1) : substr($r['nama'], 0, 1))) ?></span>
+              <div><div class="rv-author"><?= e($r['nama']) ?></div><div class="rv-date"><?= e(ui_date($r['created_at'])) ?></div></div>
+            </div>
           </div>
         </div>
       <?php endforeach; ?>
@@ -187,34 +221,38 @@ $guides   = $pdo->query("SELECT * FROM guides ORDER BY id DESC LIMIT 4")->fetchA
   </div>
 </section>
 
-<!-- ============ GUIDE DARI ADMIN ============ -->
-<section class="section" style="background:var(--sand);">
+<!-- Local guides -->
+<section class="collection-section" id="guides">
   <div class="container">
-    <div class="section-label">Guides</div>
-    <h2 class="section-title">Meet Our Local Guides</h2>
-    <p class="section-desc">Friendly experts who make every trip safe, fun, and meaningful.</p>
-    <div class="row g-4">
-      <?php if (!$guides): ?>
-        <div class="col-12"><p class="text-muted">Belum ada guide. Tambahkan dari admin.</p></div>
-      <?php endif; ?>
-      <?php foreach ($guides as $g): ?>
-        <div class="col-md-6 col-lg-3">
-          <div class="guide-card reveal">
-            <?php if ($g['foto']): ?>
-              <img src="uploads/<?= e($g['foto']) ?>" alt="<?= e($g['nama']) ?>">
-            <?php else: ?>
-              <img src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=600&q=80" alt="<?= e($g['nama']) ?>">
-            <?php endif; ?>
-            <div class="g-body">
-              <h6><?= e($g['nama']) ?></h6>
-              <div class="role"><?= e($g['peran']) ?></div>
-              <div class="lang">🌐 <?= e($g['bahasa']) ?></div>
-              <p><?= e($g['bio']) ?></p>
-            </div>
-          </div>
-        </div>
-      <?php endforeach; ?>
+    <div class="collection-heading">
+      <div>
+        <div class="section-label"><?= $lang === 'id' ? 'Pemandu' : 'Local guides' ?></div>
+        <h2 class="section-title"><?= $lang === 'id' ? 'Kenali pemandu kami' : 'Meet our local guides' ?></h2>
+        <p class="section-desc"><?= $lang === 'id' ? 'Kenali orang yang menemani perjalanan Anda.' : 'Get to know the people guiding your journey.' ?></p>
+      </div>
+      <div class="collection-actions">
+      </div>
     </div>
+    <?php if (!$guides): ?>
+      <p class="collection-empty"><?= $lang === 'id' ? 'Belum ada pemandu.' : 'No guides listed yet.' ?></p>
+    <?php else: ?>
+      <div class="collection-grid guide-collection" id="home-guides" style="--guide-count: <?= count($guides) ?>;" aria-label="<?= e(ui("Local guides")) ?>">
+        <?php foreach ($guides as $g): ?>
+          <article class="browse-card guide-tile">
+            <?php if ($g['foto']): ?>
+              <img src="uploads/<?= e($g['foto']) ?>" alt="" loading="lazy" decoding="async">
+            <?php else: ?>
+              <div class="guide-placeholder" aria-hidden="true"><?= e(substr($g['nama'], 0, 1)) ?></div>
+            <?php endif; ?>
+            <div class="guide-tile-body">
+              <h3><?= e($g['nama']) ?></h3>
+              <?php if ($g['peran']): ?><p class="guide-role"><?= e(content_text('guides', $g, 'peran')) ?></p><?php endif; ?>
+              <?php if ($g['bahasa']): ?><p class="guide-languages"><?= e(content_text('guides', $g, 'bahasa')) ?></p><?php endif; ?>
+            </div>
+          </article>
+        <?php endforeach; ?>
+      </div>
+    <?php endif; ?>
   </div>
 </section>
 

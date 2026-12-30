@@ -1,5 +1,5 @@
 <?php
-$pageTitle = 'Lacak Tour — Visit Aikbukak';
+$pageTitle = 'Track Tour — Visit Aikbukak';
 require __DIR__ . '/includes/header.php';
 
 $code = trim($_GET['code'] ?? ($_POST['code'] ?? ''));
@@ -12,20 +12,20 @@ if ($code) {
 ?>
 <section class="section" style="padding-top:3.5rem;">
   <div class="container" style="max-width:820px;">
-    <div class="section-label">Tracking</div>
-    <h2 class="section-title">Lacak Tour Anda</h2>
-    <p class="section-desc">Masukkan kode pemesanan yang Anda terima saat booking.</p>
+    <div class="section-label"><?= e(ui("Tracking")) ?></div>
+    <h2 class="section-title"><?= e(ui("Track your tour")) ?></h2>
+    <p class="section-desc"><?= e(ui("Enter the booking code you received when booking.")) ?></p>
 
     <form method="get" class="form-aik mb-4">
       <div class="d-flex gap-2 flex-wrap">
-        <input name="code" class="form-control" style="flex:1;min-width:220px;" placeholder="Contoh: Aik-261225-AB12" value="<?= e($code) ?>" required>
-        <button class="btn-aik">Lacak</button>
+        <input name="code" class="form-control" style="flex:1;min-width:220px;" placeholder="<?= e(ui('Example: Aik-261225-AB12')) ?>" value="<?= e($code) ?>" required>
+        <button class="btn-aik"><?= e(ui("Track")) ?></button>
       </div>
     </form>
 
     <?php if ($code && !$row): ?>
       <div class="alert-aik" style="background:#fbe8e8;border-color:#f0b7b7;color:#8e2c2c;">
-        Kode tracking tidak ditemukan. Periksa kembali penulisan kode.
+        <?= e(ui('Booking code not found. Check the code and try again.')) ?>
       </div>
     <?php endif; ?>
 
@@ -37,33 +37,33 @@ if ($code) {
       <div class="card-aik" style="padding:1.6rem;">
         <div class="d-flex justify-content-between flex-wrap gap-2 mb-3">
           <div>
-            <span class="badge-aik"><?= e($row['status']) ?></span>
+            <span class="badge-aik"><?= e(booking_status($row['status'])) ?></span>
             <h4 style="margin:0.6rem 0 0.2rem;font-family:var(--font-serif);color:var(--ocean);">
-              <?= e($row['paket'] ?? 'Paket Custom') ?>
+              <?= e($row['package_id'] && $row['paket'] ? content_text('packages', ['id' => $row['package_id'], 'nama' => $row['paket']], 'nama') : ui('Custom package')) ?>
             </h4>
-            <div class="meta">Kode: <strong><?= e($row['tracking_code']) ?></strong></div>
+            <div class="meta"><?= e(ui('Code:')) ?> <strong><?= e($row['tracking_code']) ?></strong></div>
           </div>
           <a href="chat.php?ref=<?= e($row['tracking_code']) ?>" class="btn-aik" style="background:#25D366;">💬 Chat CS</a>
         </div>
 
         <table class="table table-borderless" style="font-size:0.9rem;">
-          <tr><td style="color:var(--muted);">Nama</td><td><strong><?= e($row['nama']) ?></strong></td></tr>
-          <tr><td style="color:var(--muted);">Tanggal Trip</td><td><?= e($row['tanggal_trip']) ?></td></tr>
-          <tr><td style="color:var(--muted);">Jumlah Orang</td><td><?= (int)$row['jumlah_orang'] ?> orang</td></tr>
-          <tr><td style="color:var(--muted);">Negara</td><td><?= e($row['negara']) ?></td></tr>
+          <tr><td style="color:var(--muted);"><?= e(ui("Name")) ?></td><td><strong><?= e($row['nama']) ?></strong></td></tr>
+          <tr><td style="color:var(--muted);"><?= e(ui("Trip date")) ?></td><td><?= e($row['tanggal_trip']) ?></td></tr>
+          <tr><td style="color:var(--muted);"><?= e(ui("Travelers")) ?></td><td><?= (int)$row['jumlah_orang'] ?></td></tr>
+          <tr><td style="color:var(--muted);"><?= e(ui("Country")) ?></td><td><?= e($row['negara']) ?></td></tr>
           <?php if ($row['harga']): ?>
-          <tr><td style="color:var(--muted);">Total Estimasi</td><td><strong>Rp <?= number_format($row['harga'] * $row['jumlah_orang'], 0, ',', '.') ?></strong></td></tr>
+          <tr><td style="color:var(--muted);"><?= e(ui("Estimated total")) ?></td><td><strong>Rp <?= number_format($row['harga'] * $row['jumlah_orang'], 0, ',', '.') ?></strong></td></tr>
           <?php endif; ?>
         </table>
 
         <?php if ($row['status'] === 'batal'): ?>
-          <div class="alert-aik" style="background:#fbe8e8;border-color:#f0b7b7;color:#8e2c2c;">Pemesanan dibatalkan. Hubungi CS untuk info lebih lanjut.</div>
+          <div class="alert-aik" style="background:#fbe8e8;border-color:#f0b7b7;color:#8e2c2c;"><?= e(ui('Booking cancelled. Contact support for more information.')) ?></div>
         <?php else: ?>
           <div style="margin-top:1.2rem;">
-            <strong style="font-size:0.86rem;color:var(--ocean);">Progress Perjalanan</strong>
+            <strong style="font-size:0.86rem;color:var(--ocean);"><?= e(ui("Trip progress")) ?></strong>
             <div style="display:flex;gap:0.5rem;margin-top:0.8rem;flex-wrap:wrap;">
               <?php
-                $labels = [1 => 'Booked', 2 => 'Diproses', 3 => 'Selesai'];
+                $labels = [1 => ui('Booked'), 2 => ui('Processing'), 3 => ui('Completed')];
                 foreach ($labels as $num => $lbl):
                   $done = $current >= $num;
               ?>

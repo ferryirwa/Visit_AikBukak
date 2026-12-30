@@ -55,6 +55,30 @@ const io = new IntersectionObserver(entries => {
 
 document.querySelectorAll('.reveal').forEach(el => io.observe(el));
 
+// Native scrolling supports touch swipes and keyboard navigation on small screens.
+document.querySelectorAll('[data-rail-target]').forEach(button => {
+  const rail = document.getElementById(button.dataset.railTarget);
+  if (!rail) return;
+  const update = () => {
+    const atStart = rail.scrollLeft <= 2;
+    const atEnd = rail.scrollLeft + rail.clientWidth >= rail.scrollWidth - 2;
+    button.disabled = Number(button.dataset.direction) < 0 ? atStart : atEnd;
+  };
+  button.addEventListener('click', () => {
+    const card = rail.querySelector('.browse-card');
+    if (!card) return;
+    const gap = parseFloat(getComputedStyle(rail).columnGap) || 0;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    rail.scrollBy({
+      left: Number(button.dataset.direction) * (card.getBoundingClientRect().width + gap),
+      behavior: reducedMotion ? 'auto' : 'smooth'
+    });
+  });
+  rail.addEventListener('scroll', update, { passive: true });
+  window.addEventListener('resize', update);
+  update();
+});
+
 // ==========================================================
 // 3D TILT RINGAN (kartu, guide, stat) — smooth
 // ==========================================================

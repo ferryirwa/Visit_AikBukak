@@ -3,20 +3,20 @@ $pageTitle = 'Gallery — Visit Aikbukak';
 require __DIR__ . '/includes/header.php';
 $rows = $pdo->query("SELECT * FROM gallery ORDER BY id DESC")->fetchAll();
 ?>
-<section class="section" style="padding-top:3.5rem;">
+<section class="collection-section gallery-page">
   <div class="container">
-    <div class="section-label">Gallery</div>
-    <h2 class="section-title">Moments from Aikbukak</h2>
-    <p class="section-desc">A visual journey through forests, rivers, and the people who call this place home.</p>
+    <div class="section-label"><?= e(ui("Gallery")) ?></div>
+    <h2 class="section-title"><?= e(ui("Moments from Aikbukak")) ?></h2>
+    <p class="section-desc"><?= e(ui("A visual journey through forests, rivers, and the people who call this place home.")) ?></p>
     <?php if (!$rows): ?>
-      <p class="text-muted">No photos yet.</p>
+      <p class="text-muted"><?= e(ui("No photos yet.")) ?></p>
     <?php else: ?>
-    <div class="gallery-grid">
+    <div class="gallery-showcase">
       <?php foreach ($rows as $r): ?>
-        <div class="gallery-item">
-          <img src="uploads/<?= htmlspecialchars($r['gambar']) ?>" alt="<?= htmlspecialchars($r['judul']) ?>">
-          <?php if ($r['judul']): ?><div class="cap"><?= htmlspecialchars($r['judul']) ?></div><?php endif; ?>
-        </div>
+        <a class="browse-card photo-tile" id="photo-<?= (int)$r['id'] ?>" href="uploads/<?= e($r['gambar']) ?>" target="_blank" rel="noopener" aria-label="<?= e(content_text('gallery', $r, 'judul') ?: ui('Open photo')) ?>">
+          <img src="uploads/<?= e($r['gambar']) ?>" alt="" loading="lazy" decoding="async">
+          <?php if ($r['judul']): ?><span><?= e(content_text('gallery', $r, 'judul')) ?></span><?php endif; ?>
+        </a>
       <?php endforeach; ?>
     </div>
     <?php endif; ?>

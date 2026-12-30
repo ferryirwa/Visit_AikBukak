@@ -1,0 +1,7 @@
+Require all denied
+<FilesMatch "(?i)\.(jpe?g|png|gif|webp)$">
+    Require all granted
+</FilesMatch>
+<FilesMatch "(?i)\.(php[0-9]*|phtml|phar|cgi|pl|shtml)(\.|$)">
+    Require all denied
+</FilesMatch>

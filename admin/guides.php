@@ -1,6 +1,6 @@
 <?php
 require __DIR__ . '/../includes/auth.php';
-require __DIR__ . '/../config/db.php';
+require_once __DIR__ . '/../config/db.php';
 require __DIR__ . '/../includes/security.php';
 
 $edit = null;
@@ -11,10 +11,7 @@ if (isset($_POST['update'])) {
     $id = (int)$_POST['id'];
     $fotoLama = $_POST['foto_lama'] ?? '';
     $foto = $fotoLama;
-    if (!empty($_FILES['foto']['name'])) {
-        $foto = time() . '_' . basename($_FILES['foto']['name']);
-        move_uploaded_file($_FILES['foto']['tmp_name'], __DIR__ . '/../uploads/' . $foto);
-    }
+    $foto = save_uploaded_image('foto', $foto);
     $pdo->prepare("UPDATE guides SET nama=?, peran=?, bahasa=?, bio=?, foto=? WHERE id=?")
         ->execute([clean($_POST['nama']), clean($_POST['peran']), clean($_POST['bahasa']), clean($_POST['bio']), $foto, $id]);
     $msg = 'Guide berhasil diperbarui.';
@@ -23,17 +20,15 @@ if (isset($_POST['update'])) {
 if (isset($_POST['tambah'])) {
     csrf_check();
     $foto = '';
-    if (!empty($_FILES['foto']['name'])) {
-        $foto = time() . '_' . basename($_FILES['foto']['name']);
-        move_uploaded_file($_FILES['foto']['tmp_name'], __DIR__ . '/../uploads/' . $foto);
-    }
+    $foto = save_uploaded_image('foto', $foto);
     $pdo->prepare("INSERT INTO guides (nama,peran,bahasa,bio,foto) VALUES (?,?,?,?,?)")
         ->execute([clean($_POST['nama']), clean($_POST['peran']), clean($_POST['bahasa']), clean($_POST['bio']), $foto]);
     $msg = 'Guide baru ditambahkan.';
 }
 
-if (isset($_GET['hapus'])) {
-    $pdo->prepare("DELETE FROM guides WHERE id=?")->execute([(int)$_GET['hapus']]);
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['hapus'])) {
+    csrf_check();
+    $pdo->prepare("DELETE FROM guides WHERE id=?")->execute([(int)$_POST['hapus']]);
     header('Location: guides.php'); exit;
 }
 
@@ -43,37 +38,23 @@ if (isset($_GET['edit'])) {
     $edit = $stmt->fetch();
 }
 
-$rows = $pdo->query("SELECT * FROM guides ORDER BY id DESC")->fetchAll();
+require_once __DIR__ . '/../includes/admin_pagination.php';
+[$rows, $pagination] = admin_paginate($pdo, "SELECT * FROM guides ORDER BY id DESC");
 ?>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="id">
 <head>
 <meta charset="UTF-8">
+<link rel="icon" href="../favicon.ico" sizes="any">
+<link rel="icon" type="image/svg+xml" href="../assets/img/visit-aikbukak-logo.svg">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Guides — Admin</title>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../assets/css/admin.css">
 </head>
 <body>
 <div class="admin-wrap">
-  <aside class="admin-side">
-    <div class="brand">Visit <span>Aikbukak</span></div>
-    <nav>
-      <a href="index.php">Dashboard</a>
-      <a href="hero.php">Hero <a href="index.php">Dashboard</a> Banner</a>
-      <a href="packages.php">Packages</a>
-      <a href="slides.php">Homepage Slides</a>
-      <a href="guides.php" class="active">Guides</a>
-      <a href="gallery.php">Gallery</a>
-      <a href="articles.php">Articles</a>
-      <a href="experiences.php">Experiences</a>
-      <a href="ratings.php">Ratings</a>
-      <a href="tripod.php">Tripod & Google</a>
-      <a href="contact.php">Messages</a>
-      <a href="chats.php">Chat CS</a>
-      <a href="bookings.php">Bookings</a>
-    </nav>
-    <a href="logout.php" class="logout">→ Logout</a>
-  </aside>
+  <?php require __DIR__ . '/../includes/admin_sidebar.php'; ?>
 
   <main class="admin-main">
     <div class="admin-head">
@@ -141,13 +122,14 @@ $rows = $pdo->query("SELECT * FROM guides ORDER BY id DESC")->fetchAll();
             <td><?= e($r['bahasa']) ?></td>
             <td class="actions-cell">
               <a href="?edit=<?= $r['id'] ?>" class="btn-edit-sm">✏ Edit</a>
-              <a href="?hapus=<?= $r['id'] ?>" class="btn-danger-sm" onclick="return confirm('Hapus guide ini?')">🗑 Hapus</a>
+              <?= admin_action_button('hapus', (int)$r['id'], 'Hapus') ?>
             </td>
           </tr>
           <?php endforeach; ?>
         </tbody>
       </table>
     </div>
+  <?php admin_page_links($pagination); ?>
   </main>
 </div>
 </body>

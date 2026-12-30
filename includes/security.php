@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/image_upload.php';
 if (session_status() === PHP_SESSION_NONE) session_start();
 
 function csrf_token(): string {
@@ -15,7 +16,7 @@ function csrf_field(): string {
 function csrf_check(): void {
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $token = $_POST['csrf'] ?? '';
-        if (!$token || !hash_equals($_SESSION['csrf'] ?? '', $token)) {
+        if (!is_string($token) || !$token || !hash_equals($_SESSION['csrf'] ?? '', $token)) {
             http_response_code(403);
             die('Invalid CSRF token. Please go back and try again.');
         }
@@ -28,4 +29,12 @@ function e(string $v): string {
 
 function clean(string $v): string {
     return trim(strip_tags($v));
+}
+
+function admin_action_button(string $action, int $id, string $label): string {
+    return '<form method="post" style="display:inline"'
+        . ($action === 'hapus' ? ' onsubmit="return confirm(\'Hapus data ini?\')"' : '')
+        . '>' . csrf_field()
+        . '<button type="submit" class="' . ($action === 'hapus' ? 'btn-danger-sm' : 'btn-aik') . '"'
+        . ' name="' . e($action) . '" value="' . $id . '">' . e($label) . '</button></form>';
 }
